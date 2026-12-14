@@ -117,7 +117,7 @@ export function useRealtimeChat({ roomName, username }: UseRealtimeChatProps) {
             if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
               const rawMsg = err?.message || ''
               const hint =
-                '请先在云开发控制台「PostgreSQL > SQL 编辑器」执行 sql/init-multiplayer.sql 以初始化消息表与 realtime.messages RLS 策略。'
+                '请先在项目目录执行 tcb db pg migration up -e <envId> 应用 cloudbase/migrations/ 数据库迁移，以初始化消息表与 realtime.messages 私有频道 RLS 策略。'
               setChannelError(rawMsg ? `${rawMsg}（${hint}）` : hint)
             }
           }
@@ -172,7 +172,7 @@ export function useRealtimeChat({ roomName, username }: UseRealtimeChatProps) {
 
       if (error) {
         setSendError(
-          `写入 multiplayer_messages 失败（${error.message}），请确认已执行 sql/init-multiplayer.sql。`
+          `写入 multiplayer_messages 失败（${error.message}），请确认已执行 tcb db pg migration up -e <envId> 应用数据库迁移。`
         )
       }
     },

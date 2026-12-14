@@ -6,7 +6,7 @@
 
 - **Presence（在线状态）** – 右上角彩色头像栈实时展示当前在线访客。Realtime 自动追踪连接状态，并在有人加入、离开或意外掉线时通知频道内所有人。见 [Presence 文档](https://docs.cloudbase.net/api-reference/webv3/realtime/presence)。
 - **Broadcast（瞬时广播）** – 全屏实时光标（50ms 节流）与飘屏表情互动通过低延迟 Broadcast 扇出到房间内所有人，不落业务库；左下角通过 `realtime.onHeartbeat()` 实时展示 WebSocket 心跳延迟（`Latency`）。见 [Broadcast 文档](https://docs.cloudbase.net/api-reference/webv3/realtime/broadcast)。
-- **Broadcast from Database（数据库触发广播）** – 聊天消息写入 `public.multiplayer_messages` 表后，PostgreSQL 触发器调用 `realtime.send()` 写入 `realtime.messages`（并结合私有频道广播按消息 ID 去重）。见 [`sql/init-multiplayer.sql`](./sql/init-multiplayer.sql)。
+- **Broadcast from Database（数据库触发广播）** – 聊天消息写入 `public.multiplayer_messages` 表后，PostgreSQL 触发器调用 `realtime.send()` 写入 `realtime.messages`（并结合私有频道广播按消息 ID 去重）。见 [`cloudbase/migrations/20261208050000_init_multiplayer_realtime.sql`](./cloudbase/migrations/20261208050000_init_multiplayer_realtime.sql)。
 - **Broadcast Replay（历史回放）** – 聊天频道开启了私有模式与历史回放（近 12 小时最多 10 条），新加入或刷新页面时自动回放最近消息，并以半透明气泡标识。
 - **Authorization（私有频道鉴权）** – 聊天频道启用了 `private: true`，服务端默认拒绝未授权访问，必须通过 `realtime.messages` 表上的行级安全（RLS）策略放行才能订阅与收发消息。见 [Realtime 访问策略文档](https://docs.cloudbase.net/database/postgresql/realtime#authorization)。
 
@@ -32,7 +32,7 @@
 - **对应功能点**：
   - **Presence（`multiplayer:presence-room`）**：3 位访客同时在线，右上角实时渲染对应颜色的在线头像。
   - **Broadcast 实时光标（`multiplayer:cursor-room`）**：以 50ms 节流广播鼠标坐标（`ack: false, self: false`），并在新成员加入时自动补发自身光标位置、成员离开时即时清理残留光标（见 [`src/hooks/use-realtime-cursors.ts`](./src/hooks/use-realtime-cursors.ts)）。
-  - **Authorization（私有频道鉴权）**：聊天频道 `multiplayer:chat-room` 启用 `private: true`，必须通过 [`sql/init-multiplayer.sql`](./sql/init-multiplayer.sql) 中 `realtime.messages` 的 RLS 策略校验后方可订阅与收发消息。
+  - **Authorization（私有频道鉴权）**：聊天频道 `multiplayer:chat-room` 启用 `private: true`，必须通过 [`cloudbase/migrations/20261208050000_init_multiplayer_realtime.sql`](./cloudbase/migrations/20261208050000_init_multiplayer_realtime.sql) 中 `realtime.messages` 的 RLS 策略校验后方可订阅与收发消息。
 
 ### 3. Broadcast 瞬时广播：低延迟飘屏表情互动
 
@@ -46,7 +46,7 @@
 ![数据库触发广播与历史消息回放](./docs/screenshots/03-broadcast-replay.png)
 
 - **对应功能点**：
-  - **Broadcast from Database（数据库触发广播）**：发送聊天消息时先写入 `public.multiplayer_messages` 表，由 PostgreSQL `AFTER INSERT` 触发器调用 `realtime.send()` 写入 `realtime.messages` 并推送至私有频道，前端按消息 `id` 自动去重（见 [`sql/init-multiplayer.sql`](./sql/init-multiplayer.sql)）。
+  - **Broadcast from Database（数据库触发广播）**：发送聊天消息时先写入 `public.multiplayer_messages` 表，由 PostgreSQL `AFTER INSERT` 触发器调用 `realtime.send()` 写入 `realtime.messages` 并推送至私有频道，前端按消息 `id` 自动去重（见 [`cloudbase/migrations/20261208050000_init_multiplayer_realtime.sql`](./cloudbase/migrations/20261208050000_init_multiplayer_realtime.sql)）。
   - **Broadcast Replay（历史广播回放）**：`multiplayer:chat-room` 订阅时配置了近 12 小时最多 10 条的 `replay` 窗口；第 4 位新访客进入房间后无需额外调用查库接口，即可自动收到历史消息（**图中上方半透明气泡**，`meta.replayed === true`），与刚发出的实时消息（**下方实心黑色气泡**）清晰区分。
 
 ### 5. 深色模式与多端交互细节
@@ -58,7 +58,22 @@
 
 ## 快速开始
 
-1. 准备一个已开通 **PostgreSQL** 且已开启 **Realtime 实时推送** 的腾讯云开发环境（可在控制台 **PostgreSQL > 实时推送** 开启，或执行 `tcb db pg realtime enable -e <envId>`），并在 **SQL 编辑器** 执行 [`sql/init-multiplayer.sql`](./sql/init-multiplayer.sql) 初始化消息表、触发器与 `realtime.messages` RLS 策略。
+1. 准备一个已开通 **PostgreSQL** 的腾讯云开发环境，安装并登录 [CloudBase CLI](https://docs.cloudbase.net/cli-v1/intro)（`npm i -g @cloudbase/cli && tcb login`），在项目目录下通过 CLI 直接开启 Realtime 并应用版本化数据库迁移（无需手动在控制台粘贴 SQL）：
+
+   ```bash
+   # ① 若尚未开启 Realtime，先一键开通
+   tcb db pg realtime enable -e <envId>
+
+   # ② 预览待执行的数据库迁移计划（初始化消息表、realtime.send() 触发器与 realtime.messages 私有频道 RLS）
+   tcb db pg migration up -e <envId> --dry-run
+
+   # ③ 应用迁移并核对远端迁移记录
+   tcb db pg migration up -e <envId>
+   tcb db pg migration list -e <envId>
+   ```
+
+   > 若需在已存在同名业务表的环境中做排查，可先用 `tcb db execute -e <envId> --sql "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'multiplayer_messages'"` 核对表结构。
+
 2. 复制 `.env.example` 为 `.env.local`，填入环境 ID 与客户端 Publishable Key（在控制台 **环境管理 > API Key 配置** 获取）：
 
    ```bash
@@ -74,23 +89,34 @@
 
 > **CloudBase 适配说明**
 > - `realtime.messages` 已由系统自动创建并开启 RLS，无需执行 `ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY`。
-> - 策略仅对 `multiplayer:chat-room` 频道放行，不影响同环境下其他私有频道业务；触发器内通过 `set_config('TimeZone', 'UTC', true)` 确保 `inserted_at` 与服务端 UTC Replay 窗口对齐。
+> - 迁移脚本采用无 `DROP` 的幂等创建写法，仅对 `multiplayer:chat-room` 频道放行，不影响同环境下其他私有频道业务；触发器内通过 `set_config('TimeZone', 'UTC', true)` 确保 `inserted_at` 与服务端 UTC Replay 窗口对齐。
 
 ## 技术栈与目录结构
 
 - **技术栈**：React 19 · TypeScript · Vite 6 · Tailwind CSS · `@cloudbase/js-sdk`（`app.rdb()` + `app.realtime()`）
 - **核心目录**：
-  - `sql/init-multiplayer.sql` – 消息表、`realtime.send()` 触发器与 `realtime.messages` 私有频道 RLS 策略
+  - `cloudbaserc.json` – 声明式部署配置（声明 `database.migrations` 与 `hosting`）
+  - `cloudbase/migrations/20261208050000_init_multiplayer_realtime.sql` – 版本化数据库迁移（消息表、`realtime.send()` 触发器与 `realtime.messages` 私有频道 RLS 策略）
   - `src/lib/cloudbase.ts` – CloudBase SDK 初始化
   - `src/hooks/` – `use-realtime-presence-room`、`use-realtime-cursors`、`use-realtime-chat`、`use-realtime-latency`
   - `src/components/` – 在线头像栈、实时光标、私有聊天室、飘屏表情、延迟指示器与主题切换
 
-## 部署到云开发静态托管
+## 声明式部署到云开发
+
+项目根目录已内置 [`cloudbaserc.json`](./cloudbaserc.json)，可通过 `tcb deploy` 按依赖顺序自动编排 **数据库迁移（`database`）→ 静态托管（`hosting`）**：
 
 ```bash
+# 1. 本地构建前端产物
 npm run build
-tcb hosting deploy dist -e <your-env-id>
+
+# 2. 预览完整变更计划（含数据库迁移与静态托管）
+tcb deploy -e <your-env-id> --dry-run
+
+# 3. 执行声明式部署
+tcb deploy -e <your-env-id>
 ```
+
+> 如仅需单独上传静态托管，也可执行 `tcb hosting deploy dist -e <your-env-id>`。
 
 ## 了解更多
 
@@ -99,6 +125,9 @@ tcb hosting deploy dist -e <your-env-id>
 - [Broadcast 使用指南](https://docs.cloudbase.net/api-reference/webv3/realtime/broadcast) – 客户端广播、HTTP 广播与 Broadcast Replay
 - [Presence 使用指南](https://docs.cloudbase.net/api-reference/webv3/realtime/presence) – 在线状态追踪与同步
 - [私有频道访问策略（Authorization）](https://docs.cloudbase.net/database/postgresql/realtime#authorization) – 基于 `realtime.messages` RLS 的细粒度鉴权
+- [PostgreSQL 版本化迁移（CLI）](https://docs.cloudbase.net/cli-v1/db/postgresql/migration-up) – `tcb db pg migration up` 命令参考
+- [执行 SQL（CLI）](https://docs.cloudbase.net/cli-v1/db/postgresql/execute) – `tcb db execute` 命令参考
+- [声明式部署（CLI）](https://docs.cloudbase.net/cli-v1/declarative-deploy/deploy) – `cloudbaserc.json` 与 `tcb deploy` 命令参考
 - [开通 Realtime 服务（CLI）](https://docs.cloudbase.net/cli-v1/db/postgresql/realtime-enable) – `tcb db pg realtime enable` 命令参考
 
 ## 许可证

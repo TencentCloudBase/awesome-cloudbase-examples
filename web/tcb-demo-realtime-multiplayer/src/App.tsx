@@ -56,12 +56,13 @@ VITE_PUBLISHABLE_KEY=your-publishable-key`}
             </pre>
           </li>
           <li>
-            在云开发控制台「PostgreSQL &gt; SQL 编辑器」执行{' '}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-              sql/init-multiplayer.sql
-            </code>
-            ，初始化聊天消息表、数据库广播触发器（<code className="font-mono text-xs">realtime.send</code>）与{' '}
-            <code className="font-mono text-xs">realtime.messages</code> 私有频道 RLS 策略。
+            通过 CloudBase CLI 应用数据库迁移（自动初始化消息表、
+            <code className="font-mono text-xs">realtime.send()</code> 触发器与{' '}
+            <code className="font-mono text-xs">realtime.messages</code> 私有频道 RLS 策略）：
+            <pre className="mt-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">
+{`tcb db pg migration up -e <envId> --dry-run
+tcb db pg migration up -e <envId>`}
+            </pre>
           </li>
         </ol>
       </div>
