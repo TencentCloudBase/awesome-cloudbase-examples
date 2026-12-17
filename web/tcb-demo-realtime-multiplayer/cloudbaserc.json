@@ -1,0 +1,16 @@
+{
+  "$schema": "https://static.cloudbase.net/cli/cloudbaserc.schema.json",
+  "database": {
+    "type": "postgresql",
+    "migrations": "./cloudbase/migrations"
+  },
+  "hosting": [
+    {
+      "name": "web",
+      "root": ".",
+      "framework": "vite-react",
+      "buildCommand": "npm run build",
+      "outputDir": "dist"
+    }
+  ]
+}
